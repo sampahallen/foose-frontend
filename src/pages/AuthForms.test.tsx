@@ -95,6 +95,47 @@ describe('authentication form experiences', () => {
     expect(screen.queryByText('Enter a valid email address.')).not.toBeInTheDocument()
   })
 
+  it('shows username validation above the field and checks availability for a valid username', async () => {
+    const lookup = vi.spyOn(api, 'apiGet')
+      .mockResolvedValueOnce({ username: 'taken.name', available: false })
+      .mockResolvedValueOnce({ username: 'foose.buyer', available: true })
+    const user = userEvent.setup()
+    render(<RegisterPage />)
+
+    const username = screen.getByRole('textbox', { name: 'Username' })
+    const requirements = 'Use 3-20 letters, numbers, underscores, or dots.'
+    expect(screen.queryByText(requirements)).not.toBeInTheDocument()
+
+    await user.type(username, 'a!')
+    expect(username).toHaveAccessibleDescription(requirements)
+    expect(screen.getByText(requirements)).toHaveClass('text-foose-danger')
+    await user.tab()
+    expect(username).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText(requirements)).toBeVisible()
+
+    expect(lookup).not.toHaveBeenCalled()
+    const band = screen.getByRole('status')
+    expect(band.compareDocumentPosition(username) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.clear(username)
+    await user.type(username, 'taken.name')
+    expect(screen.getByText('Checking username availability…')).toBeVisible()
+    expect(await screen.findByText('Username is already taken.')).toHaveClass('text-foose-danger')
+    expect(username).toHaveAttribute('aria-invalid', 'true')
+    expect(lookup).toHaveBeenCalledWith('/auth/username-availability?username=taken.name', {
+      auth: false,
+      signal: expect.any(AbortSignal),
+    })
+
+    await user.clear(username)
+    await user.type(username, 'foose.buyer')
+    expect(await screen.findByText('Username is available.')).toHaveClass('text-foose-success')
+    expect(username).not.toHaveAttribute('aria-invalid')
+    await user.tab()
+    expect(username).toHaveAccessibleDescription('Username is available.')
+    lookup.mockRestore()
+  })
+
   it('focuses the first invalid signup field without rendering a top error summary', async () => {
     const user = userEvent.setup()
     window.history.replaceState({}, '', '/register')
@@ -127,12 +168,18 @@ describe('authentication form experiences', () => {
     expect(within(requirements).getByText('One number').closest('li')).toHaveClass('text-foose-danger')
 
     await user.type(password, 'def1!')
-    expect(within(requirements).getAllByRole('listitem')).toHaveLength(4)
+    const confirmation = screen.getByLabelText(/^Confirm password/)
+    expect(confirmation.closest('form')).toContainElement(requirements)
+    expect(confirmation.compareDocumentPosition(requirements) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(requirements).getByText('Re-enter your password.')).toHaveClass('text-foose-danger')
+
+    await user.type(confirmation, 'Abcdef1!')
+    expect(within(requirements).getAllByRole('listitem')).toHaveLength(5)
     within(requirements).getAllByRole('listitem').forEach((item) => expect(item).toHaveClass('text-foose-success'))
     expect(password).not.toHaveAttribute('aria-invalid', 'true')
   })
 
-  it('offers all Ghana regions and submits the selected required location', async () => {
+  it('offers all Ghana regions and submits the selected location once the passwords match', async () => {
     authMocks.register.mockResolvedValue(undefined)
     window.history.replaceState({}, '', '/register')
     render(<RegisterPage />)
@@ -151,7 +198,23 @@ describe('authentication form experiences', () => {
     fireEvent.keyDown(region, { key: 'g' })
     fireEvent.keyDown(region, { key: 'Enter' })
     expect(region).toHaveTextContent('Greater Accra')
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    const submit = screen.getByRole('button', { name: 'Create account' })
+    const confirmation = screen.getByLabelText(/^Confirm password/)
+
+    fireEvent.click(submit)
+    await waitFor(() => expect(confirmation).toHaveFocus())
+    expect(confirmation).toHaveAccessibleDescription('Re-enter your password.')
+    expect(authMocks.register).not.toHaveBeenCalled()
+
+    fireEvent.change(confirmation, { target: { value: 'Strong2!' } })
+    fireEvent.click(submit)
+    expect(confirmation).toHaveAccessibleDescription('Passwords do not match.')
+    expect(within(screen.getByRole('list', { name: 'Password requirements' })).getByText('Passwords do not match.')).toHaveClass('text-foose-danger')
+    expect(authMocks.register).not.toHaveBeenCalled()
+
+    fireEvent.change(confirmation, { target: { value: 'Strong1!' } })
+    expect(confirmation).not.toHaveAttribute('aria-invalid', 'true')
+    fireEvent.click(submit)
 
     await waitFor(() => expect(authMocks.register).toHaveBeenCalledWith({
       email: 'buyer@example.com',
@@ -182,6 +245,7 @@ describe('authentication form experiences', () => {
     setValue('username', 'autofilled.buyer')
     setValue('city', 'Kumasi')
     setValue('password', 'Autofill1!')
+    setValue('confirm-password', 'Autofill1!')
     const nativeRegion = document.querySelector<HTMLSelectElement>('select[name="region"]')
     if (!nativeRegion || !setSelectValue) throw new Error('Missing native region select')
     setSelectValue.call(nativeRegion, 'Ashanti')

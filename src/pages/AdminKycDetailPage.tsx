@@ -1,3 +1,5 @@
+import { KycCorrectionFields, KycCorrectionSummary } from '../components/admin/KycCorrectionFields'
+import type { KycCorrectionField } from '../types/api'
 import { useState } from 'react'
 import { AdminShell, Badge, ButtonLink, Dialog, Icon, InlineNotice, SafeImage, StatePanel, TextAreaField, useToast } from '../components'
 import { FormPageSkeleton } from '../components/operational/OperationalStates'
@@ -47,17 +49,17 @@ function getUserMeta(user?: User | string) {
 
 function DocumentPreview({ title, url }: { title: string; url?: string }) {
   return (
-    <article className="kyc-document-card rounded-xl border border-foose-border bg-foose-surface shadow-sm p-4 md:p-5">
-      <header>
+    <article className="kyc-document-card min-w-0 rounded-xl border border-foose-border bg-foose-surface shadow-sm p-4 md:p-5">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <strong>{title}</strong>
         {url && (
-          <a href={url} rel="noreferrer" target="_blank">
+          <a className="text-sm font-bold text-accent hover:underline" href={url} rel="noreferrer" target="_blank">
             Open image
           </a>
         )}
       </header>
-      <div className="kyc-document-image overflow-hidden rounded-lg bg-foose-surface-mid [&_img]:h-full [&_img]:w-full [&_img]:object-cover image-frame">
-        <SafeImage alt={title} className="h-full min-h-32 w-full object-cover" fallback="No image submitted" fallbackClassName="text-sm" src={url} />
+      <div className="kyc-document-image aspect-[4/3] overflow-hidden rounded-lg bg-foose-surface-mid [&_img]:h-full [&_img]:w-full [&_img]:object-contain image-frame">
+        <SafeImage alt={title} className="h-full min-h-32 w-full object-contain" fallback="No image submitted" fallbackClassName="text-sm" src={url} />
       </div>
     </article>
   )
@@ -69,6 +71,7 @@ export function AdminKycDetailPage() {
   const [actionError, setActionError] = useState('')
   const [busyAction, setBusyAction] = useState('')
   const [rejectionDialogOpen, setRejectionDialogOpen] = useState(false)
+  const [correctionFields, setCorrectionFields] = useState<KycCorrectionField[]>([])
   const [rejectionReason, setRejectionReason] = useState('')
   const [rejectionError, setRejectionError] = useState('')
   const { showToast } = useToast()
@@ -78,7 +81,7 @@ export function AdminKycDetailPage() {
     setActionError('')
     setBusyAction('approve')
     try {
-      await apiPut(`/admin/kyc/${kycId}/approve`)
+      await apiPut(`/admin/kyc/${kycId}/approve`, { submissionCount: kyc?.submissionCount ?? 0 })
       await resource.refetch()
       showToast({ message: 'This identity record is approved.', title: 'KYC approved', tone: 'success' })
     } catch (requestError) {
@@ -91,17 +94,18 @@ export function AdminKycDetailPage() {
   async function reject() {
     if (!kycId) return
     const reason = rejectionReason.trim()
-    if (!reason) {
-      setRejectionError('Add a clear reason so the seller knows what to correct.')
+    if (!correctionFields.length) {
+      setRejectionError('Select at least one correction.')
       return
     }
     setRejectionError('')
     setBusyAction('reject')
     try {
-      await apiPut(`/admin/kyc/${kycId}/reject`, { reason })
+      await apiPut(`/admin/kyc/${kycId}/reject`, { fields: correctionFields, note: reason, submissionCount: kyc?.submissionCount ?? 0 })
       await resource.refetch()
-      showToast({ message: 'The rejection reason is available to the seller.', title: 'KYC rejected', tone: 'info' })
+      showToast({ message: 'The requested corrections are available to the seller.', title: 'KYC rejected', tone: 'info' })
       setRejectionDialogOpen(false)
+      setCorrectionFields([])
       setRejectionReason('')
     } catch (requestError) {
       setRejectionError(getErrorMessage(requestError, 'Unable to reject KYC submission'))
@@ -116,7 +120,7 @@ export function AdminKycDetailPage() {
 
   return (
     <AdminShell section="kyc">
-      <section className="admin-page p-4 md:p-6 lg:p-8">
+      <section className="admin-page min-w-0 wrap-anywhere p-4 md:p-6 lg:p-8">
         <NavigationBackButton className="mb-6" fallback={{ href: '/admin/kyc', label: 'KYC queue' }} />
         {!kycId && <StatePanel action={<ButtonLink to="/admin/kyc">Return to KYC queue</ButtonLink>} body="Open a KYC record from the admin queue." layout="page" title="KYC record required" tone="unavailable" />}
         {resource.initialLoading && <FormPageSkeleton label="Loading KYC details" media />}
@@ -124,35 +128,36 @@ export function AdminKycDetailPage() {
         {actionError && <InlineNotice title="Review action failed" tone="error">{actionError}</InlineNotice>}
         {kyc && (
           <>
-            <div className="admin-title mb-5 flex flex-col gap-2 md:flex-row md:items-center md:justify-between [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:md:text-4xl [&_p]:text-sm [&_p]:leading-6 [&_p]:text-foose-muted [&_p]:md:text-base max-md:[&_h1]:text-2xl">
+            <div className="admin-title mb-5 flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:md:text-4xl [&_p]:text-sm [&_p]:leading-6 [&_p]:text-foose-muted [&_p]:md:text-base max-md:[&_h1]:text-2xl">
               <div>
                 <h1>{sellerName}</h1>
                 <p>Review identity documents, card number, selfie, and submission history.</p>
               </div>
               <div className="button-row flex flex-wrap items-center gap-3">
                 <Badge tone={STATUS_TONE[kyc.status]}>{kyc.status.replace('_', ' ')}</Badge>
-                <button className="button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-center text-sm font-bold transition disabled:pointer-events-none disabled:opacity-50 [&.full]:w-full button-primary border-accent bg-accent text-white shadow-md shadow-accent/15 hover:bg-accent-hover" disabled={busyAction === 'approve'} onClick={() => void approve()} type="button">
-                  {busyAction === 'approve' ? 'Approving...' : 'Approve'}
-                </button>
-                <button
+                {!kyc.correctionRequest && <button className="button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-center text-sm font-bold transition disabled:pointer-events-none disabled:opacity-50 [&.full]:w-full button-primary border-accent bg-accent text-white shadow-md shadow-accent/15 hover:bg-accent-hover" disabled={kyc.status === 'approved' || busyAction === 'approve'} onClick={() => void approve()} type="button">
+                  {kyc.status === 'approved' ? 'Approved' : busyAction === 'approve' ? 'Approving...' : 'Approve'}
+                </button>}
+                {kyc.status === 'pending' && <button
                   className="button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-center text-sm font-bold transition disabled:pointer-events-none disabled:opacity-50 [&.full]:w-full button-secondary border-foose-border bg-foose-surface text-foose-text hover:border-accent hover:text-accent"
                   disabled={Boolean(busyAction)}
                   onClick={() => {
                     setActionError('')
                     setRejectionError('')
+                    setCorrectionFields([])
                     setRejectionReason('')
                     setRejectionDialogOpen(true)
                   }}
                   type="button"
                 >
                   {busyAction === 'reject' ? 'Rejecting...' : 'Reject'}
-                </button>
+                </button>}
               </div>
             </div>
 
-            <div className="kyc-detail-grid grid gap-6">
-              <section className="form-card rounded-xl border border-foose-border bg-foose-surface shadow-sm p-4 md:p-5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-foose-text [&_label]:flex [&_label]:flex-col [&_label]:gap-2 [&_input]:w-full [&_input]:px-3 [&_input]:py-3 [&_select]:w-full [&_select]:px-3 [&_select]:py-3 [&_textarea]:w-full [&_textarea]:px-3 [&_textarea]:py-3 max-lg:rounded-lg max-lg:p-3 kyc-identity-card">
-                <div className="person-heading">
+            <div className="kyc-detail-grid grid grid-cols-1 gap-4 sm:gap-6 2xl:grid-cols-2">
+              <section className="form-card min-w-0 rounded-xl border border-foose-border bg-foose-surface shadow-sm p-4 md:p-5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-foose-text [&_label]:flex [&_label]:flex-col [&_label]:gap-2 [&_input]:w-full [&_input]:px-3 [&_input]:py-3 [&_select]:w-full [&_select]:px-3 [&_select]:py-3 [&_textarea]:w-full [&_textarea]:px-3 [&_textarea]:py-3 max-lg:rounded-lg max-lg:p-3 kyc-identity-card">
+                <div className="person-heading mb-3 flex min-w-0 items-center gap-3">
                   <span className="initials inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-light text-sm font-bold text-accent">{initials(sellerName)}</span>
                   <div>
                     <h2>Seller details</h2>
@@ -179,7 +184,7 @@ export function AdminKycDetailPage() {
                 </dl>
               </section>
 
-              <section className="form-card rounded-xl border border-foose-border bg-foose-surface shadow-sm p-4 md:p-5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-foose-text [&_label]:flex [&_label]:flex-col [&_label]:gap-2 [&_input]:w-full [&_input]:px-3 [&_input]:py-3 [&_select]:w-full [&_select]:px-3 [&_select]:py-3 [&_textarea]:w-full [&_textarea]:px-3 [&_textarea]:py-3 max-lg:rounded-lg max-lg:p-3">
+              <section className="form-card min-w-0 rounded-xl border border-foose-border bg-foose-surface shadow-sm p-4 md:p-5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-foose-text [&_label]:flex [&_label]:flex-col [&_label]:gap-2 [&_input]:w-full [&_input]:px-3 [&_input]:py-3 [&_select]:w-full [&_select]:px-3 [&_select]:py-3 [&_textarea]:w-full [&_textarea]:px-3 [&_textarea]:py-3 max-lg:rounded-lg max-lg:p-3">
                 <h2>
                   <Icon name="shield" /> ID details
                 </h2>
@@ -204,6 +209,7 @@ export function AdminKycDetailPage() {
                     <dt>Reviewer</dt>
                     <dd>{getUserName(kyc.reviewedBy)}</dd>
                   </div>
+                  {kyc.correctionRequest && <div><dt>Requested corrections</dt><dd><KycCorrectionSummary request={kyc.correctionRequest} /></dd></div>}
                   {kyc.rejectionReason && (
                     <div className="wide">
                       <dt>Rejection reason</dt>
@@ -214,7 +220,7 @@ export function AdminKycDetailPage() {
               </section>
             </div>
 
-            <section className="kyc-documents grid gap-6">
+            <section className="kyc-documents my-6 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 2xl:grid-cols-3">
               <DocumentPreview title="ID front / photo page" url={kyc.idImgUrl} />
               <DocumentPreview title="ID back" url={kyc.idBackImgUrl} />
               <DocumentPreview title="Submitted selfie" url={kyc.selfieImgUrl} />
@@ -242,7 +248,7 @@ export function AdminKycDetailPage() {
                   <button
                     aria-busy={busyAction === 'reject' || undefined}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-foose-danger bg-foose-danger px-5 text-sm font-black text-white transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foose-danger disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={Boolean(busyAction)}
+                    disabled={Boolean(busyAction) || !correctionFields.length}
                     onClick={() => void reject()}
                     type="button"
                   >
@@ -258,19 +264,18 @@ export function AdminKycDetailPage() {
               size="sm"
               title="Reject KYC submission?"
             >
+              <KycCorrectionFields disabled={Boolean(busyAction)} fields={correctionFields} idType={kyc?.idType} onChange={setCorrectionFields} />
               <TextAreaField
-                autoFocus
                 error={rejectionError}
                 hint="This message will be visible to the seller. Be specific and avoid including sensitive information."
                 id="admin-kyc-detail-rejection-reason"
-                label="Reason for rejection"
-                maxLength={500}
+                label="Tips for the seller (optional)"
+                maxLength={1000}
                 onChange={(event) => {
                   setRejectionReason(event.currentTarget.value)
                   if (rejectionError) setRejectionError('')
                 }}
                 placeholder="For example: The selfie does not clearly match the submitted ID."
-                required
                 rows={5}
                 value={rejectionReason}
               />

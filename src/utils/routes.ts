@@ -1,3 +1,5 @@
+import { findPublishedPolicy } from '../config/policies'
+
 export type AppRoute =
   | 'login'
   | 'authCallback'
@@ -48,6 +50,15 @@ export type AppRoute =
   | 'openShop'
   | 'wallet'
   | 'manageShop'
+  | 'sellingGuide'
+  | 'buyingGuide'
+  | 'faqs'
+  | 'contact'
+  | 'about'
+  | 'blog'
+  | 'shoppingGuide'
+  | 'help'
+  | 'policy'
   | 'home'
   | 'notFound'
 
@@ -110,6 +121,15 @@ export const routeStateRegistry = {
   eventDetail: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
   eventManage: { defaultScene: 'detail', family: 'management', supportedLayouts: PAGE },
   freshDrops: { defaultScene: 'cards', family: 'discovery', supportedLayouts: PAGE },
+  sellingGuide: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  buyingGuide: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  faqs: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  contact: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  about: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  blog: { defaultScene: 'cards', family: 'discovery', supportedLayouts: PAGE },
+  shoppingGuide: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  help: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
+  policy: { defaultScene: 'detail', family: 'detail', supportedLayouts: PAGE },
   home: { defaultScene: 'home', family: 'home', supportedLayouts: PAGE },
   inbox: { defaultScene: 'inbox', family: 'messaging', supportedLayouts: PANE },
   kyc: { defaultScene: 'form', family: 'status', supportedLayouts: PAGE },
@@ -169,6 +189,15 @@ export const routeNavigationRegistry = {
   eventDetail: { kind: 'nested', label: 'Event', fallback: { href: '/community?tab=events', label: 'Community events' } },
   eventManage: { kind: 'nested', label: 'Event management', fallback: { href: '/profile?tab=events', label: 'Profile events' } },
   freshDrops: { kind: 'root', label: 'Fresh drops' },
+  sellingGuide: { kind: 'root', label: 'Selling on Foose' },
+  buyingGuide: { kind: 'root', label: 'Buying on Foose' },
+  faqs: { kind: 'root', label: 'FAQs' },
+  contact: { kind: 'root', label: 'Contact Us' },
+  about: { kind: 'root', label: 'About Us' },
+  blog: { kind: 'root', label: 'Blog' },
+  shoppingGuide: { kind: 'nested', label: 'Shopping guide', fallback: { href: '/blog', label: 'Blog' } },
+  help: { kind: 'root', label: 'Help Center' },
+  policy: { kind: 'root', label: 'Policies' },
   home: { kind: 'root', label: 'Home' },
   inbox: { kind: 'root', label: 'Inbox' },
   kyc: { kind: 'nested', label: 'Verification', fallback: { href: '/profile', label: 'Profile' } },
@@ -205,6 +234,16 @@ export const routeNavigationRegistry = {
 
 export function resolveRoute(pathname: string, search: string): AppRoute {
   const searchParams = new URLSearchParams(search)
+
+  if (/^\/selling-on-foose\/?$/.test(pathname)) return 'sellingGuide'
+  if (/^\/buying-on-foose\/?$/.test(pathname)) return 'buyingGuide'
+  if (/^\/faqs\/?$/.test(pathname)) return 'faqs'
+  if (/^\/contact\/?$/.test(pathname)) return 'contact'
+  if (/^\/about\/?$/.test(pathname)) return 'about'
+  if (/^\/blog\/?$/.test(pathname)) return 'blog'
+  if (/^\/blog\/shopping-second-hand\/?$/.test(pathname)) return 'shoppingGuide'
+  if (/^\/help\/?$/.test(pathname)) return 'help'
+  if (findPublishedPolicy(pathname)) return 'policy'
 
   if (pathname.startsWith('/auth/callback')) return 'authCallback'
   if (pathname.startsWith('/login')) return 'login'

@@ -51,6 +51,8 @@ import {
   TopPicksPage,
   WalletPage,
 } from './pages'
+import { AboutPage, BlogPage, BuyingGuidePage, ContactPage, FaqPage, HelpPage, PolicyPage, SellingGuidePage, ShoppingGuidePage } from './pages/InformationPages'
+import { findPublishedPolicy } from './config/policies'
 import { resolveRoute } from './utils/routes'
 
 function App() {
@@ -59,6 +61,35 @@ function App() {
   let page
 
   switch (resolveRoute(pathname, search)) {
+    case 'sellingGuide':
+      page = <SellingGuidePage />
+      break
+    case 'buyingGuide':
+      page = <BuyingGuidePage />
+      break
+    case 'faqs':
+      page = <FaqPage />
+      break
+    case 'contact':
+      page = <ContactPage />
+      break
+    case 'about':
+      page = <AboutPage />
+      break
+    case 'blog':
+      page = <BlogPage />
+      break
+    case 'shoppingGuide':
+      page = <ShoppingGuidePage />
+      break
+    case 'help':
+      page = <HelpPage />
+      break
+    case 'policy': {
+      const policy = findPublishedPolicy(pathname)
+      page = policy ? <PolicyPage policy={policy} /> : <NotFoundPage />
+      break
+    }
     case 'login':
       page = <LoginPage />
       break

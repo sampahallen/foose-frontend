@@ -13,7 +13,7 @@ export type UsernameAvailabilityState = {
 
 const initialState: UsernameAvailabilityState = { status: 'idle', username: '' }
 
-export function useUsernameAvailability(currentUsername = '', waitMs = 600) {
+export function useUsernameAvailability(currentUsername = '', waitMs = 600, auth = true) {
   const [state, setState] = useState<UsernameAvailabilityState>(initialState)
   const timerRef = useRef<number | undefined>(undefined)
   const requestRef = useRef<AbortController | null>(null)
@@ -49,8 +49,8 @@ export function useUsernameAvailability(currentUsername = '', waitMs = 600) {
       requestRef.current = controller
       setState({ status: 'checking', username })
       void apiGet<{ available: boolean; username: string }>(
-        `/users/username-availability?username=${encodeURIComponent(username)}`,
-        { signal: controller.signal },
+        `${auth ? '/users' : '/auth'}/username-availability?username=${encodeURIComponent(username)}`,
+        { auth, signal: controller.signal },
       ).then((response) => {
         if (controller.signal.aborted || requestIdRef.current !== requestId) return
         setState({
@@ -68,7 +68,7 @@ export function useUsernameAvailability(currentUsername = '', waitMs = 600) {
         if (requestRef.current === controller) requestRef.current = null
       })
     }, waitMs)
-  }, [cancelPending, currentUsername, waitMs])
+  }, [auth, cancelPending, currentUsername, waitMs])
 
   useEffect(() => cancelPending, [cancelPending])
 

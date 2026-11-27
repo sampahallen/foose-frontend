@@ -9,7 +9,7 @@ const allRoutes: AppRoute[] = [
   'communityFinspoDetail', 'communityFinspoForm', 'saved', 'settings', 'profileSettings',
   'profile', 'inbox', 'cart', 'checkout', 'orderConfirmed', 'orderReport', 'orderDetail', 'orderHistory',
   'orderManagement', 'promotionReturn', 'listingPromotions', 'kyc', 'openShop', 'wallet',
-  'manageShop', 'shopDrafts', 'sellerListings', 'sellerSold', 'shopSettings', 'home', 'notFound',
+  'manageShop', 'shopDrafts', 'sellerListings', 'sellerSold', 'shopSettings', 'sellingGuide', 'buyingGuide', 'faqs', 'contact', 'about', 'blog', 'shoppingGuide', 'help', 'policy', 'home', 'notFound',
 ]
 
 describe('route feedback registry', () => {

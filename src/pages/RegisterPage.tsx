@@ -14,6 +14,7 @@ import {
   TextField,
 } from '../components'
 import { useAuth } from '../hooks/useAuth'
+import { useUsernameAvailability } from '../hooks/useUsernameAvailability'
 import { authHref, closeTargetForAuthModal, redirectFromSearch } from '../utils/authRedirect'
 import { getErrorMessage } from '../utils/errorMessage'
 import {
@@ -31,6 +32,7 @@ const DUPLICATE_ACCOUNT_MESSAGE = 'A user with that email or username already ex
 
 type RegisterValues = {
   city: string
+  'confirm-password': string
   email: string
   name: string
   password: string
@@ -41,6 +43,7 @@ type RegisterValues = {
 
 const initialValues: RegisterValues = {
   city: '',
+  'confirm-password': '',
   email: '',
   name: '',
   password: '',
@@ -49,9 +52,9 @@ const initialValues: RegisterValues = {
   username: '',
 }
 
-type ValidatedRegisterField = 'name' | 'email' | 'username' | 'region' | 'city' | 'password'
+const VALIDATED_FIELDS = ['name', 'email', 'username', 'region', 'city', 'password', 'confirm-password'] as const
 
-const VALIDATED_FIELDS: ValidatedRegisterField[] = ['name', 'email', 'username', 'region', 'city', 'password']
+type ValidatedRegisterField = typeof VALIDATED_FIELDS[number]
 
 function validateRegisterValues(values: RegisterValues): Record<ValidatedRegisterField, string> {
   return {
@@ -61,6 +64,9 @@ function validateRegisterValues(values: RegisterValues): Record<ValidatedRegiste
     region: GHANA_REGIONS.some((region) => region === values.region) ? '' : 'Select a Ghana region.',
     city: values.city.trim().length >= 2 ? '' : 'Enter your city or town.',
     password: passwordMeetsRequirements(values.password) ? '' : 'Complete the password requirements.',
+    'confirm-password': !values['confirm-password']
+      ? 'Re-enter your password.'
+      : values['confirm-password'] === values.password ? '' : 'Passwords do not match.',
   }
 }
 
@@ -69,6 +75,7 @@ function registerValuesFromForm(form: HTMLFormElement): RegisterValues {
   const value = (name: keyof RegisterValues) => String(data.get(name) || '')
   return {
     city: value('city'),
+    'confirm-password': value('confirm-password'),
     email: value('email'),
     name: value('name'),
     password: value('password'),
@@ -89,18 +96,36 @@ function registerErrorMessage(error: unknown) {
 
 export function RegisterPage() {
   const { register } = useAuth()
+  const { check: checkUsername, state: availability } = useUsernameAvailability('', 600, false)
   const [error, setError] = useState('')
   const [values, setValues] = useState<RegisterValues>(initialValues)
   const [touched, setTouched] = useState<Partial<Record<keyof RegisterValues, boolean>>>({})
   const [submittedInvalid, setSubmittedInvalid] = useState(false)
   const [passwordFocused, setPasswordFocused] = useState(false)
+  const [usernameFocused, setUsernameFocused] = useState(false)
   const [verificationEmail, setVerificationEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const redirectTarget = redirectFromSearch()
   const closeTarget = closeTargetForAuthModal(redirectTarget)
 
   const validation = useMemo(() => validateRegisterValues(values), [values])
-  const showPasswordRules = passwordFocused || touched.password || values.password.length > 0
+  const showPasswordRules = passwordFocused || touched.password || touched['confirm-password'] ||
+    Boolean(values.password || values['confirm-password']) || submittedInvalid
+  const usernameAvailability = validation.username || availability.username !== values.username.trim().toLowerCase()
+    ? 'idle'
+    : availability.status
+  const usernameTaken = usernameAvailability === 'unavailable'
+  const usernameInvalid = Boolean(fieldError('username')) || usernameTaken
+  const showUsernameRules = usernameFocused || usernameInvalid || usernameAvailability !== 'idle'
+  const usernameAvailabilityMessage = {
+    idle: 'Checking username availability…',
+    waiting: 'Checking username availability…',
+    checking: 'Checking username availability…',
+    available: 'Username is available.',
+    unavailable: 'Username is already taken.',
+    error: 'Could not check availability. It will be verified when you sign up.',
+  }[usernameAvailability]
+  const passwordMatchError = validation['confirm-password']
   const passwordInvalid = Boolean(fieldError('password'))
 
   function updateField(name: keyof RegisterValues, value: string) {
@@ -126,7 +151,10 @@ export function RegisterPage() {
     event.preventDefault()
     const submittedValues = registerValuesFromForm(event.currentTarget)
     const submittedValidation = validateRegisterValues(submittedValues)
-    const firstInvalidField = VALIDATED_FIELDS.find((field) => submittedValidation[field])
+    const submittedUsernameTaken = availability.status === 'unavailable' &&
+      availability.username === submittedValues.username.trim().toLowerCase()
+    const firstInvalidField = VALIDATED_FIELDS.find((field) =>
+      submittedValidation[field] || (field === 'username' && submittedUsernameTaken))
     setValues(submittedValues)
 
     if (firstInvalidField) {
@@ -134,6 +162,7 @@ export function RegisterPage() {
       setTouched((current) => ({
         ...current,
         city: true,
+        'confirm-password': true,
         email: true,
         name: true,
         password: true,
@@ -202,8 +231,36 @@ export function RegisterPage() {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <TextField autoComplete="name" error={fieldError('name')} errorPlacement="inline" id="register-name" label="Name" name="name" onBlur={(event) => { updateField('name', event.currentTarget.value); markTouched('name') }} onChange={(event) => updateField('name', event.target.value)} required value={values.name} wrapperClassName="sm:col-span-2" />
-              <TextField autoComplete="email" error={fieldError('email')} errorPlacement="inline" id="register-email" label="Email" name="email" onBlur={(event) => { updateField('email', event.currentTarget.value); markTouched('email') }} onChange={(event) => updateField('email', event.target.value)} required type="email" value={values.email} />
-              <TextField autoCapitalize="none" autoComplete="username" error={fieldError('username')} errorPlacement="inline" hint="3-20 letters, numbers, underscores, or dots." id="register-username" label="Username" name="username" onBlur={(event) => { updateField('username', event.currentTarget.value); markTouched('username') }} onChange={(event) => updateField('username', event.target.value)} required spellCheck={false} value={values.username} />
+              <div className="grid items-start gap-x-5 gap-y-2 sm:col-span-2 sm:grid-cols-2">
+                <TextField autoComplete="email" error={fieldError('email')} errorPlacement="inline" id="register-email" label="Email" name="email" onBlur={(event) => { updateField('email', event.currentTarget.value); markTouched('email') }} onChange={(event) => updateField('email', event.target.value)} required type="email" value={values.email} wrapperClassName={`mb-3 sm:mb-0 sm:col-start-1 ${showUsernameRules ? 'sm:row-start-2' : ''}`} />
+                {showUsernameRules && (
+                  <p className={`flex items-center gap-1.5 rounded-xl sm:col-start-2 sm:row-start-1 bg-foose-surface-low p-3 text-xs font-semibold leading-4 ${validation.username || usernameTaken ? 'text-foose-danger' : usernameAvailability === 'available' ? 'text-foose-success' : 'text-foose-muted'}`} id="register-username-requirements" role="status">
+                    {(validation.username || usernameTaken) && <FaExclamationCircle aria-hidden />}
+                    {usernameAvailability === 'available' && <FaCheckCircle aria-hidden />}
+                    {validation.username || usernameAvailabilityMessage}
+                  </p>
+                )}
+                <TextField
+                  aria-describedby={showUsernameRules ? 'register-username-requirements' : undefined}
+                  aria-invalid={usernameInvalid || undefined}
+                  autoCapitalize="none"
+                  autoComplete="username"
+                  id="register-username"
+                  label="Username"
+                  name="username"
+                  onBlur={(event) => { updateField('username', event.currentTarget.value); setUsernameFocused(false); markTouched('username') }}
+                  onChange={(event) => {
+                    const username = event.currentTarget.value
+                    updateField('username', username)
+                    checkUsername(username)
+                  }}
+                  onFocus={() => setUsernameFocused(true)}
+                  required
+                  spellCheck={false}
+                  value={values.username}
+                  wrapperClassName={`sm:col-start-2 ${showUsernameRules ? 'sm:row-start-2' : ''}`}
+                />
+              </div>
               <TextField autoComplete="tel" id="register-phone" inputMode="tel" label="Phone" name="phone" onBlur={(event) => updateField('phone', normalizePhone(event.currentTarget.value))} onChange={(event) => updateField('phone', event.target.value)} optional placeholder="0240000000" type="tel" value={values.phone} />
               <FormField error={fieldError('region')} errorPlacement="inline" htmlFor="register-region" label="Region" required>
                 <div onBlurCapture={() => markTouched('region')}>
@@ -241,6 +298,21 @@ export function RegisterPage() {
               />
             </div>
 
+            <PasswordField
+              aria-describedby={showPasswordRules ? 'register-password-match' : undefined}
+              aria-invalid={Boolean(fieldError('confirm-password')) || undefined}
+              autoComplete="new-password"
+              hideLabel="Hide confirmed password"
+              id="register-confirm-password"
+              label="Confirm password"
+              name="confirm-password"
+              onBlur={(event) => { updateField('confirm-password', event.currentTarget.value); markTouched('confirm-password') }}
+              onChange={(event) => updateField('confirm-password', event.target.value)}
+              required
+              showLabel="Show confirmed password"
+              value={values['confirm-password']}
+            />
+
             {showPasswordRules && (
               <ul aria-label="Password requirements" className="flex flex-col gap-1 rounded-xl bg-foose-surface-low p-3 text-xs font-semibold" id="register-password-requirements">
                 {passwordRules.map((rule) => {
@@ -251,6 +323,10 @@ export function RegisterPage() {
                     </li>
                   )
                 })}
+                <li className={`flex items-center gap-1.5 leading-4 ${passwordMatchError ? 'text-foose-danger' : 'text-foose-success'}`} id="register-password-match">
+                  {passwordMatchError ? <FaExclamationCircle aria-hidden /> : <FaCheckCircle aria-hidden />}
+                  {passwordMatchError || 'Passwords match'}
+                </li>
               </ul>
             )}
 

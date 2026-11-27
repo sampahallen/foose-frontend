@@ -110,15 +110,15 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         aria-labelledby={titleId}
         aria-modal="true"
-        className={`flex max-h-[min(92dvh,52rem)] min-w-0 w-full flex-col overflow-hidden rounded-t-2xl border border-foose-border bg-foose-surface shadow-2xl sm:max-h-[min(90dvh,52rem)] sm:rounded-3xl ${sizeClass} ${className}`}
+        className={`flex max-h-[min(100%,92dvh,52rem)] min-w-0 w-full flex-col overflow-hidden rounded-t-2xl border border-foose-border bg-foose-surface shadow-2xl sm:max-h-[min(100%,90dvh,52rem)] sm:rounded-3xl ${sizeClass} ${className}`}
         ref={panelRef}
         role="dialog"
         tabIndex={-1}
       >
         <header className="flex items-start justify-between gap-3 border-b border-foose-border/70 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-5">
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold leading-tight text-foose-text min-[380px]:text-xl sm:text-2xl" id={titleId}>{title}</h2>
-            {description && <div className="mt-1 text-sm leading-6 text-foose-muted" id={descriptionId}>{description}</div>}
+            <h2 className="font-display wrap-anywhere text-lg font-semibold leading-tight text-foose-text min-[380px]:text-xl sm:text-2xl" id={titleId}>{title}</h2>
+            {description && <div className="mt-1 wrap-anywhere text-sm leading-6 text-foose-muted" id={descriptionId}>{description}</div>}
           </div>
           {dismissible && (
             <button
