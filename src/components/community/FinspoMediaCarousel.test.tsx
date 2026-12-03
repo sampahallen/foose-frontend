@@ -25,24 +25,35 @@ describe('FinspoMediaCarousel', () => {
     expect(screen.getByText('Image 1 of 1')).toBeInTheDocument()
   })
 
-  it('synchronizes arrows, dots, keyboard input, and swipe scrolling', () => {
+  it('synchronizes the only visible image and progress across arrows, keyboard, dots, and swipes', () => {
     render(<FinspoMediaCarousel alt="Layered look" images={['one.jpg', 'two.jpg', 'three.jpg']} surface="detail" />)
 
     expect(screen.getByRole('button', { name: 'Show image 1 of 3' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Next Finspo image' }))
     expect(screen.getByText('Image 2 of 3')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Show image 2 of 3' })).toHaveAttribute('aria-pressed', 'true')
-    expect(scrollTo).toHaveBeenCalled()
+    expect(screen.getByText('2 / 3')).toBeVisible()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getByRole('img', { name: 'Layered look image 2' })).toBeVisible()
 
     const carousel = screen.getByRole('region', { name: 'Layered look photos' })
     fireEvent.keyDown(carousel, { key: 'ArrowRight' })
     expect(screen.getByText('Image 3 of 3')).toBeInTheDocument()
 
-    const track = screen.getByTestId('finspo-media-track')
-    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 320 })
-    Object.defineProperty(track, 'scrollLeft', { configurable: true, value: 0 })
-    fireEvent.scroll(track)
-    expect(screen.getByText('Image 1 of 3')).toBeInTheDocument()
+    expect(screen.getByText('3 / 3')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show image 1 of 3' }))
+    expect(screen.getByText('1 / 3')).toBeVisible()
+
+    fireEvent.pointerDown(carousel, { clientX: 220, clientY: 80 })
+    fireEvent.pointerUp(carousel, { clientX: 100, clientY: 85 })
+    expect(screen.getByText('2 / 3')).toBeVisible()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getByRole('img', { name: 'Layered look image 2' })).toBeVisible()
+
+    fireEvent.pointerDown(carousel, { clientX: 100, clientY: 80 })
+    fireEvent.pointerUp(carousel, { clientX: 145, clientY: 200 })
+    expect(screen.getByText('2 / 3')).toBeVisible()
   })
 
   it('does not navigate when a touch gesture moved horizontally', () => {

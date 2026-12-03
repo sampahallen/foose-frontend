@@ -19,7 +19,8 @@ import { NavigationBackButton } from '../components/navigation'
 import { useApiResource } from '../hooks/useApiResource'
 import { useAuth } from '../hooks/useAuth'
 import { apiPost, apiPut } from '../lib/api'
-import type { GalleryPost } from '../types/api'
+import { FinspoListingEditor } from '../components/community/FinspoListingEditor'
+import type { FinspoListingTag, GalleryPost } from '../types/api'
 import { getErrorMessage } from '../utils/errorMessage'
 import { finspoImages } from '../utils/finspoImages'
 import { getCurrentAppPathname } from '../utils/navigation'
@@ -46,11 +47,13 @@ export function CommunityFinspoFormPage() {
   const postId = editFinspoId()
   const postResource = useApiResource<{ post: GalleryPost }>(postId ? `/community/gallery/${postId}` : null)
   const post = postResource.data?.post
+  const [startTagging, setStartTagging] = useState(false)
   const [step, setStep] = useState<'details' | 'media'>('media')
   const [media, setMedia] = useState<FinspoComposerMedia[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [caption, setCaption] = useState('')
+  const [listingTags, setListingTags] = useState<FinspoListingTag[]>([])
   const [tags, setTags] = useState<string[]>([])
   const [imageMissing, setImageMissing] = useState(false)
   const [validationAttempt, setValidationAttempt] = useState(0)
@@ -61,7 +64,7 @@ export function CommunityFinspoFormPage() {
   const mediaDirty = postId
     ? media.some((item) => item.kind === 'new') || media.map((item) => item.url).join('\u0000') !== originalImages.join('\u0000')
     : media.length > 0
-  const dirty = mediaDirty || caption !== (post?.caption || '') || tags.join('\u0000') !== (post?.tags || []).join('\u0000')
+  const dirty = mediaDirty || JSON.stringify(listingTags) !== JSON.stringify(post?.listingTags || []) || caption !== (post?.caption || '') || tags.join('\u0000') !== (post?.tags || []).join('\u0000')
   const draftValue = useMemo(() => ({ caption, tags }), [caption, tags])
   const draft = useLocalDraft({
     enabled: !postResource.initialLoading,
@@ -80,6 +83,7 @@ export function CommunityFinspoFormPage() {
     if (!post || initializedPostRef.current === post._id) return
     initializedPostRef.current = post._id
     setMedia(existingMedia(post))
+    setListingTags(post.listingTags || [])
     if (!restoredRef.current) {
       setCaption(post.caption || '')
       setTags(post.tags || [])
@@ -96,13 +100,14 @@ export function CommunityFinspoFormPage() {
     })
   }, [])
 
-  function continueToDetails() {
+  function continueToDetails(tagListings = false) {
     if (!media.length) {
       setImageMissing(true)
       setValidationAttempt((attempt) => attempt + 1)
       return
     }
     setImageMissing(false)
+    setStartTagging(tagListings)
     setStep('details')
   }
 
@@ -122,6 +127,12 @@ export function CommunityFinspoFormPage() {
     const payload = new FormData()
     if (caption.trim()) payload.append('caption', caption.trim())
     payload.append('tags', tags.join(','))
+    if (user?.hasShop) {
+      payload.append('listingTags', JSON.stringify(listingTags.map(({ imageUrl, ...tag }) => ({
+        ...tag,
+        imageIndex: media.findIndex((item) => item.url === imageUrl),
+      })).filter((tag) => tag.imageIndex >= 0)))
+    }
     const newMedia = media.filter((item) => item.kind === 'new' && item.file)
     newMedia.forEach((item) => payload.append('images', item.file as File))
     if (postId) {
@@ -161,7 +172,7 @@ export function CommunityFinspoFormPage() {
       </li>
       <li className={`flex items-center gap-3 rounded-xl p-3 ${step === 'details' ? 'bg-accent-light text-accent' : 'text-foose-muted'}`}>
         <span className="grid size-8 place-items-center rounded-full bg-current/10 font-black">2</span>
-        <span><strong className="block text-sm">Add details</strong><small className="text-xs">Review, caption, and publish.</small></span>
+        <span><strong className="block text-sm">Add details</strong><small className="text-xs">{user?.hasShop ? 'Tag listings, add a caption, and publish.' : 'Review, caption, and publish.'}</small></span>
       </li>
     </ol>
   )
@@ -195,15 +206,29 @@ export function CommunityFinspoFormPage() {
                 <div id="finspo-media">
                   <FinspoMediaComposer items={media} onChange={(items) => {
                     setMedia(items)
+                    setListingTags((current) => current.filter((tag) => items.some((item) => item.url === tag.imageUrl)))
                     if (items.length) setImageMissing(false)
                   }} />
                 </div>
               </FormSection>
             ) : (
               <>
-                <FormSection description="Swipe through the final order before publishing." title="Review">
-                  <FinspoMediaCarousel alt={caption || 'Finspo preview'} images={media.map((item) => item.url)} variant="detail" />
-                </FormSection>
+                {user?.hasShop ? (
+                  <FormSection description="Optionally tag listings from your shop before publishing." title="Shop the Look">
+                    <FinspoListingEditor
+                      alt={caption || 'Finspo preview'}
+                      images={media.map((item) => item.url)}
+                      initialTagging={startTagging}
+                      onChange={setListingTags}
+                      postId={postId}
+                      tags={listingTags}
+                    />
+                  </FormSection>
+                ) : (
+                  <FormSection description="Swipe through the final order before publishing." title="Review">
+                    <FinspoMediaCarousel alt={caption || 'Finspo preview'} images={media.map((item) => item.url)} variant="detail" />
+                  </FormSection>
+                )}
                 <FormSection description="A short caption and a few intentional tags make your post easier to discover." title="Post details">
                   <TextAreaField id="finspo-caption" label="Caption" maxLength={1200} name="caption" onChange={(event) => setCaption(event.target.value)} optional placeholder="What inspired this look?" rows={5} value={caption} />
                   <HashtagInput initialTags={tags} label="Hashtags" name="tags" onChange={setTags} placeholder="#streetwear" />
@@ -216,6 +241,11 @@ export function CommunityFinspoFormPage() {
               {step === 'media' ? (
                 <>
                   <ButtonLink to="/profile?tab=finspo" variant="secondary">Cancel</ButtonLink>
+                  {user?.hasShop && (
+                    <button className={SECONDARY_BUTTON_CLASS} disabled={!media.length} onClick={() => continueToDetails(true)} type="button">
+                      Tag a listing
+                    </button>
+                  )}
                   <SubmitButton>Next</SubmitButton>
                 </>
               ) : (

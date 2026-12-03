@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type UIEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type UIEvent } from 'react'
 import { useImagePreviewStore, type PreviewItem } from '../../stores/imagePreviewStore'
 import { Icon } from '../icons/Icon'
 import { SafeImage } from '../ui/SafeImage'
@@ -12,6 +12,11 @@ type FinspoMediaCarouselProps = {
   images: string[]
   onActiveImageLoad?: (image: { height: number; url: string; width: number }) => void
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void
+  onPhotoActivate?: (src: string, pointerType: string) => boolean
+  onPhotoPointerLeave?: (pointerType: string) => void
+  onPhotoPointerActivity?: (src: string, event: PointerEvent<HTMLDivElement>) => void
+  renderPhotoOverlay?: (src: string) => ReactNode
+  controls?: ReactNode
   showArrows?: boolean
   surface?: 'detail' | 'feed' | 'profile'
   /** @deprecated Use surface instead. */
@@ -27,11 +32,17 @@ export function FinspoMediaCarousel({
   images,
   onActiveImageLoad,
   onNavigate,
+  onPhotoActivate,
+  onPhotoPointerActivity,
+  onPhotoPointerLeave,
+  renderPhotoOverlay,
+  controls,
   showArrows,
   surface,
   variant,
 }: FinspoMediaCarouselProps) {
   const resolvedSurface = surface || variant || 'feed'
+  const isDetail = resolvedSurface === 'detail'
   const shouldAutoplay = autoplay ?? resolvedSurface === 'feed'
   const shouldShowArrows = showArrows ?? resolvedSurface === 'detail'
   const sources = useMemo(
@@ -45,9 +56,11 @@ export function FinspoMediaCarousel({
   const openPreview = useImagePreviewStore((store) => store.openPreview)
   const carouselRef = useRef<HTMLElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
-  const pointerStartRef = useRef<number | null>(null)
+  const pointerTypeRef = useRef('')
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
   const suppressNavigationRef = useRef(false)
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [selectedIndex, setActiveIndex] = useState(0)
+  const activeIndex = Math.min(selectedIndex, Math.max(0, sources.length - 1))
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set())
   const [ratios, setRatios] = useState<Record<string, number>>({})
   const [dimensions, setDimensions] = useState<Record<string, { height: number; url: string; width: number }>>({})
@@ -130,16 +143,25 @@ export function FinspoMediaCarousel({
   }
 
   function beginPointer(event: PointerEvent<HTMLElement>) {
-    pointerStartRef.current = event.clientX
+    pointerTypeRef.current = event.pointerType
+    pointerStartRef.current = { x: event.clientX, y: event.clientY }
     suppressNavigationRef.current = false
   }
 
   function endPointer(event: PointerEvent<HTMLElement>) {
-    if (pointerStartRef.current !== null && Math.abs(event.clientX - pointerStartRef.current) > 8) {
-      suppressNavigationRef.current = true
+    const start = pointerStartRef.current
+    pointerStartRef.current = null
+    if (!start) return
+
+    const deltaX = event.clientX - start.x
+    if (Math.abs(deltaX) <= 8) return
+
+    suppressNavigationRef.current = true
+    if (isDetail && hasNavigation && Math.abs(deltaX) >= 35 && Math.abs(deltaX) > Math.abs(event.clientY - start.y)) {
+      selectImage(activeIndex + (deltaX < 0 ? 1 : -1))
+    } else {
       setTimerVersion((current) => current + 1)
     }
-    pointerStartRef.current = null
   }
 
   function handleLinkClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -171,18 +193,23 @@ export function FinspoMediaCarousel({
       onKeyDown={handleKeyDown}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onPointerCancel={() => { pointerStartRef.current = null }}
       onPointerDown={beginPointer}
       onPointerUp={endPointer}
       ref={carouselRef}
       style={{ aspectRatio: ratios[sources[activeIndex]] || 4 / 5 }}
     >
       <div
-        className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"
+        className={isDetail
+          ? "h-full w-full touch-pan-y touch-pinch-zoom overflow-hidden"
+          : "flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"}
         data-testid="finspo-media-track"
-        onScroll={handleScroll}
-        ref={trackRef}
+        onScroll={isDetail ? undefined : handleScroll}
+        ref={isDetail ? undefined : trackRef}
       >
         {sources.map((src, index) => {
+          if (isDetail && index !== activeIndex) return null
+
           const failed = failedImages.has(src)
           const media = failed ? (
             <span className="flex h-full w-full items-center justify-center bg-foose-surface-mid px-3 text-center text-xs font-bold text-foose-muted" role="img" aria-label={`Image ${index + 1} unavailable`}>Media unavailable</span>
@@ -212,7 +239,7 @@ export function FinspoMediaCarousel({
           )
 
           return (
-            <div aria-label={`Image ${index + 1} of ${sources.length}`} aria-roledescription="slide" className="h-full min-w-full snap-center snap-always" key={src} role="group">
+            <div aria-label={`Image ${index + 1} of ${sources.length}`} aria-roledescription="slide" className="relative h-full min-w-full snap-center snap-always [container-type:size]" key={isDetail ? 'active-slide' : src} onPointerEnter={(event) => onPhotoPointerActivity?.(src, event)} onPointerMove={(event) => onPhotoPointerActivity?.(src, event)} onPointerLeave={(event) => onPhotoPointerLeave?.(event.pointerType)} role="group">
               {href ? (
                 <a
                   aria-label={`Open ${alt}, image ${index + 1} of ${sources.length}`}
@@ -228,18 +255,30 @@ export function FinspoMediaCarousel({
                   aria-label={failed ? `${alt} image ${index + 1} unavailable` : `Open ${alt} image ${index + 1}`}
                   className="block h-full w-full border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-accent"
                   disabled={failed}
-                  onClick={() => openPreview(previewItems, index)}
+                  onClick={(event) => {
+                    const canActivate = event.detail === 0 || !suppressNavigationRef.current
+                    const pointerType = event.detail === 0 ? '' : pointerTypeRef.current
+                    suppressNavigationRef.current = false
+                    if (canActivate && !onPhotoActivate?.(src, pointerType)) openPreview(previewItems, index)
+                  }}
                   tabIndex={index === activeIndex ? 0 : -1}
                   type="button"
                 >
                   {media}
                 </button>
               )}
+              {!failed && ratios[src] && renderPhotoOverlay && (
+                <div data-finspo-photo-bounds className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+                  style={{ width: `min(100cqw, calc(100cqh * ${ratios[src]}))`, height: `min(100cqh, calc(100cqw / ${ratios[src]}))` }}>
+                  {renderPhotoOverlay(src)}
+                </div>
+              )}
             </div>
           )
         })}
       </div>
 
+      {controls}
       {hasNavigation && (
         <>
           {shouldShowArrows && activeIndex > 0 && (
@@ -266,7 +305,12 @@ export function FinspoMediaCarousel({
           </div>
         </>
       )}
-      <p aria-live="polite" className="sr-only">Image {activeIndex + 1} of {sources.length}</p>
+      {isDetail && hasNavigation && (
+        <span aria-hidden="true" className="pointer-events-none absolute right-3 top-3 z-20 rounded-full bg-black/65 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
+          {activeIndex + 1} / {sources.length}
+        </span>
+      )}
+      <p aria-live="polite" aria-atomic="true" className="sr-only">Image {activeIndex + 1} of {sources.length}</p>
     </section>
   )
 }

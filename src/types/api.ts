@@ -506,7 +506,10 @@ export type Event = {
   status?: 'upcoming' | 'ongoing' | 'past'
 }
 
+export type FinspoListingTag = { imageUrl: string; listingId: string; x: number; y: number }
+
 export type GalleryPost = {
+  listingTags?: FinspoListingTag[]
   _id: string
   imageUrl: string
   images?: string[]

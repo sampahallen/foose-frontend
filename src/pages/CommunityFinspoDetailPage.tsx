@@ -1,7 +1,8 @@
+import { ShopTheLook } from '../components/community/ShopTheLook'
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import { FaComment } from 'react-icons/fa'
 import { MdVerified } from 'react-icons/md'
-import { AppShell, Badge, FinspoComments, FinspoDetailSkeleton, FinspoLikeButton, FinspoMasonry, FinspoMediaBadge, FinspoMediaCarousel, FinspoSkeletonTile, InlineNotice, RefreshIndicator, SafeImage, StatePanel } from '../components'
+import { AppShell, Badge, FinspoComments, FinspoDetailSkeleton, FinspoLikeButton, FinspoMasonry, FinspoMediaBadge, FinspoSkeletonTile, InlineNotice, RefreshIndicator, SafeImage, StatePanel } from '../components'
 import { NavigationBackButton } from '../components/navigation'
 import { useApiResource } from '../hooks/useApiResource'
 import { useAuth } from '../hooks/useAuth'
@@ -211,16 +212,15 @@ export function CommunityFinspoDetailPage() {
             className="finspo-surround"
             featuredItem={(
             <article className="finspo-detail-card finspo-focus-card relative grid min-w-0 self-start items-start gap-0 overflow-hidden rounded-2xl border border-foose-border/70 bg-foose-surface shadow-sm md:grid-cols-[minmax(0,min(52%,var(--finspo-image-width)))_minmax(0,1fr)]" key={`focus-${post._id}`}>
-              <FinspoMediaCarousel
+              <ShopTheLook
+                postId={post._id}
+                userId={user?._id}
                 alt={post.caption || 'Finspo post'}
-                className="finspo-detail-image w-full rounded-none bg-foose-surface-mid md:h-full md:self-stretch"
                 images={finspoImages(post)}
                 onActiveImageLoad={setFocusedImageDimensions}
-                variant="detail"
               />
-              <div className={`finspo-detail-body min-w-0 w-full border-0 bg-foose-surface p-4 shadow-none sm:p-5 ${commentsPanelVisible ? 'h-[min(72dvh,620px)] overflow-hidden md:h-[min(72dvh,680px)]' : ''}`}>
-                <div className={commentsPanelVisible ? 'flex h-full min-h-0 flex-col' : 'grid grid-cols-1 gap-4'}>
-                  <div className={`grid grid-cols-1 gap-3 ${commentsPanelVisible ? 'finspo-thin-scrollbar max-h-[48%] shrink-0 overflow-y-auto overscroll-contain pb-3' : ''}`}>
+              <div className="finspo-detail-body grid w-full min-w-0 grid-cols-1 gap-3 border-0 bg-foose-surface p-4 shadow-none sm:p-5">
+                <div className="grid min-w-0 grid-cols-1 gap-3">
                   <a className="finspo-detail-head flex min-w-0 items-center gap-3" href={authorHref(post)}>
                     {authorUser(post)?.profilePhoto ? (
                       <img alt="" className="size-10 shrink-0 rounded-full object-cover" src={authorUser(post)?.profilePhoto} />
@@ -239,12 +239,12 @@ export function CommunityFinspoDetailPage() {
                       </span>
                     </span>
                   </a>
-                  {post.caption && <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-foose-text">{post.caption}</p>}
+                  {post.caption && <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-semibold leading-6 text-foose-text">{post.caption}</p>}
                   {!!post.tags?.length && (
                     <div className="flex flex-wrap gap-2">
                       {post.tags.map((tag) => (
                         <a
-                          className="inline-flex min-h-8 items-center rounded-full border border-foose-border bg-foose-surface-low px-3 text-xs font-bold text-accent transition hover:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                          className="inline-flex min-h-8 max-w-full items-center rounded-full border border-foose-border bg-foose-surface-low px-3 text-xs font-bold text-accent transition hover:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 [overflow-wrap:anywhere]"
                           href={withBasePath(`/search?tag=${encodeURIComponent(tag.replace(/^#+/, ''))}&tab=finspo`)}
                           key={tag}
                           onClick={(event) => {
@@ -277,9 +277,8 @@ export function CommunityFinspoDetailPage() {
                       </>
                     )}
                   </div>
-                  </div>
-                  {!post.isArchived && <FinspoComments className="min-h-0 flex-1" commentCount={commentCount} focusCommentId={focusCommentId} key={post._id} onCountChange={updateCommentCount} open={commentsPanelVisible} postId={post._id} />}
                 </div>
+                {!post.isArchived && <FinspoComments className="max-h-[min(72dvh,620px)] md:max-h-[min(72dvh,680px)]" commentCount={commentCount} focusCommentId={focusCommentId} key={post._id} onCountChange={updateCommentCount} open={commentsPanelVisible} postId={post._id} />}
               </div>
             </article>
             )}
